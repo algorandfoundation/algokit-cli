@@ -507,3 +507,73 @@ def test_deploy_with_extra_args_and_custom_command(
     assert result.exit_code == 0
     assert proc_mock.called[0].command == [cmd_resolved, *sanitize_extra_args(extra_args)]
     verify(result.output)
+
+
+def _strip_debug_lines(output: str) -> str:
+    """Workspace lookups walk up into (unstable) temp dir parents, so DEBUG lines are excluded from approvals."""
+    return "\n".join(line for line in output.split("\n") if not line.startswith("DEBUG"))
+
+
+def _create_deploy_workspace(workspace_dir: Path, projects: list[tuple[str, str, str]]) -> None:
+    """Creates a workspace with sub projects given as (dir, type, name) tuples, each with a deploy command."""
+    workspace_dir.mkdir()
+    (workspace_dir / ALGOKIT_CONFIG).write_text(
+        """
+[project]
+type = 'workspace'
+projects_root_path = 'projects'
+        """.strip(),
+        encoding="utf-8",
+    )
+    for project_dir_name, project_type, project_name in projects:
+        project_dir = workspace_dir / "projects" / project_dir_name
+        project_dir.mkdir(parents=True)
+        (project_dir / ALGOKIT_CONFIG).write_text(
+            f"""
+[project]
+type = '{project_type}'
+name = '{project_name}'
+
+[project.deploy]
+command = "command_a"
+            """.strip(),
+            encoding="utf-8",
+        )
+        (project_dir / ".env").touch()
+
+
+def test_deploy_workspace_unknown_project_name(tmp_path_factory: TempPathFactory, proc_mock: ProcMock) -> None:
+    cwd = tmp_path_factory.mktemp("cwd") / "workspace"
+    _create_deploy_workspace(cwd, [("project1", "contract", "contract_project")])
+
+    result = invoke("project deploy --ci --project-name unknown_project", cwd=cwd)
+
+    assert result.exit_code != 0
+    assert not proc_mock.called
+    verify(_strip_debug_lines(result.output))
+
+
+def test_deploy_workspace_no_contract_projects(tmp_path_factory: TempPathFactory, proc_mock: ProcMock) -> None:
+    cwd = tmp_path_factory.mktemp("cwd") / "workspace"
+    _create_deploy_workspace(cwd, [("project1", "frontend", "frontend_project")])
+
+    result = invoke("project deploy --ci", cwd=cwd)
+
+    assert result.exit_code != 0
+    assert not proc_mock.called
+    verify(_strip_debug_lines(result.output))
+
+
+def test_deploy_workspace_partially_missing_project_names(
+    tmp_path_factory: TempPathFactory, proc_mock: ProcMock, which_mock: WhichMock
+) -> None:
+    cwd = tmp_path_factory.mktemp("cwd") / "workspace"
+    _create_deploy_workspace(cwd, [("project1", "contract", "contract_project")])
+    cmd_resolved = which_mock.add("command_a")
+    proc_mock.set_output([cmd_resolved], ["picked command_a"])
+
+    result = invoke("project deploy --ci -p contract_project -p unknown_project", cwd=cwd)
+
+    assert result.exit_code == 0
+    assert len(proc_mock.called) == 1
+    verify(_strip_debug_lines(result.output))
