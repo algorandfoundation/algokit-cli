@@ -1,0 +1,5 @@
+WARNING: Missing contract projects: unknown_project.
+Using deploy command: /bin/command_a
+Loading deployment environment variables...
+Deploying smart contracts from AlgoKit compliant repository 🚀
+/bin/command_a: picked command_a

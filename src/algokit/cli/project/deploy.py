@@ -177,6 +177,47 @@ class _DeployCommand(click.Command):
         return super().parse_args(ctx, args)
 
 
+def _deploy_workspace_projects(  # noqa: PLR0913
+    *,
+    environment_name: str | None,
+    interactive: bool,
+    deployer_alias: str | None,
+    dispenser_alias: str | None,
+    project_names: tuple[str, ...],
+    extra_args: tuple[str, ...],
+) -> None:
+    projects = get_project_configs(project_type=ProjectType.CONTRACT, project_names=project_names)
+
+    if project_names:
+        found_names = {project.get("project", {}).get("name") for project in projects}
+        missing_names = [name for name in project_names if name not in found_names]
+        if missing_names:
+            click.secho(f"WARNING: Missing contract projects: {', '.join(missing_names)}.", fg="yellow")
+
+    deployed_count = 0
+    for project in projects:
+        project_name = project.get("project", {}).get("name", None)
+
+        if not project_name:
+            click.secho("WARNING: Skipping an unnamed project...", fg="yellow")
+            continue
+
+        deployed_count += 1
+        _execute_deploy_command(
+            path=project.get("cwd", Path.cwd()),
+            environment_name=environment_name,
+            command=None,
+            interactive=interactive,
+            deployer_alias=deployer_alias,
+            dispenser_alias=dispenser_alias,
+            extra_args=extra_args,
+        )
+
+    if deployed_count == 0:
+        # Without this, a workspace with no (matching) contract projects exits 0 without deploying anything
+        raise click.ClickException("No contract projects to deploy were found in the workspace.")
+
+
 @click.command(
     "deploy",
     context_settings={"ignore_unknown_options": True},
@@ -302,24 +343,14 @@ def deploy_command(  # noqa: PLR0913
             raise click.ClickException(message)
 
     if is_workspace:
-        projects = get_project_configs(project_type=ProjectType.CONTRACT, project_names=project_names)
-
-        for project in projects:
-            project_name = project.get("project", {}).get("name", None)
-
-            if not project_name:
-                click.secho("WARNING: Skipping an unnamed project...", fg="yellow")
-                continue
-
-            _execute_deploy_command(
-                path=project.get("cwd", Path.cwd()),
-                environment_name=environment_name,
-                command=None,
-                interactive=interactive,
-                deployer_alias=deployer_alias,
-                dispenser_alias=dispenser_alias,
-                extra_args=extra_args,
-            )
+        _deploy_workspace_projects(
+            environment_name=environment_name,
+            interactive=interactive,
+            deployer_alias=deployer_alias,
+            dispenser_alias=dispenser_alias,
+            project_names=project_names,
+            extra_args=extra_args,
+        )
     else:
         _execute_deploy_command(
             path=path,

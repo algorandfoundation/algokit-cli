@@ -1,0 +1,2 @@
+WARNING: Missing contract projects: unknown_project.
+Error: No contract projects to deploy were found in the workspace.
