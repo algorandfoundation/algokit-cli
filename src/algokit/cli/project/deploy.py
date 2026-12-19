@@ -132,7 +132,16 @@ def _execute_deploy_command(  # noqa: PLR0913
         ) from ex
     else:
         if result.exit_code != 0:
-            raise click.ClickException(f"Deployment command exited with error code = {result.exit_code}")
+            # Surface the captured subprocess output (e.g. a traceback from an
+            # import error in deploy_config.py) so the failure reason is
+            # visible even when INFO-level streaming logs are suppressed.
+            # Without this, `algokit project deploy` appears to fail silently:
+            # the user only sees a bare exit code with no cause.
+            output = result.output.strip()
+            message = f"Deployment command exited with error code = {result.exit_code}"
+            if output:
+                message += f"\nDeploy command output:\n{output}"
+            raise click.ClickException(message)
 
 
 class _CommandParamType(click.types.StringParamType):
@@ -304,6 +313,7 @@ def deploy_command(  # noqa: PLR0913
     if is_workspace:
         projects = get_project_configs(project_type=ProjectType.CONTRACT, project_names=project_names)
 
+        deployed = 0
         for project in projects:
             project_name = project.get("project", {}).get("name", None)
 
@@ -311,6 +321,7 @@ def deploy_command(  # noqa: PLR0913
                 click.secho("WARNING: Skipping an unnamed project...", fg="yellow")
                 continue
 
+            deployed += 1
             _execute_deploy_command(
                 path=project.get("cwd", Path.cwd()),
                 environment_name=environment_name,
@@ -319,6 +330,14 @@ def deploy_command(  # noqa: PLR0913
                 deployer_alias=deployer_alias,
                 dispenser_alias=dispenser_alias,
                 extra_args=extra_args,
+            )
+
+        if deployed == 0:
+            # A workspace deploy that matches no contract projects must not
+            # exit 0 silently — nothing was deployed.
+            raise click.ClickException(
+                "No contract projects found to deploy in this workspace. "
+                "Check that the workspace contains contract projects with a deploy command configured."
             )
     else:
         _execute_deploy_command(
