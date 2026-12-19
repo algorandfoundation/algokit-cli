@@ -49,6 +49,9 @@ def run(  # noqa: PLR0913
         env=env,
         bufsize=1,  # line buffering, works because text=True
         encoding="utf-8",
+        # Never let undecodable subprocess output crash the reader and
+        # silence the real error (e.g. a traceback with non-UTF-8 bytes).
+        errors="backslashreplace",
     ) as proc:
         assert proc.stdout  # type narrowing
         while exit_code is None:
