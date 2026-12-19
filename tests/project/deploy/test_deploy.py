@@ -180,6 +180,46 @@ def test_command_bad_exit_code(proc_mock: ProcMock, tmp_path: Path, which_mock: 
     verify(result.output)
 
 
+def test_deploy_config_import_error_is_surfaced(
+    proc_mock: ProcMock, tmp_path: Path, which_mock: WhichMock
+) -> None:
+    """Regression test for #710: an import error in deploy_config.py must
+    fail the deploy with a non-zero exit code AND surface the traceback
+    instead of failing silently."""
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    traceback_lines = [
+        "Traceback (most recent call last):",
+        '  File "smart_contracts/deploy_config.py", line 3, in <module>',
+        "    from smart_contracts.missing_module import deploy",
+        "ImportError: cannot import name 'deploy' from 'smart_contracts.missing_module'",
+    ]
+    proc_mock.should_bad_exit_on([cmd_resolved], output=traceback_lines)
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+
+    assert result.exit_code != 0
+    assert "Deployment command exited with error code" in result.output
+    assert "deploy_config.py" in result.output
+    assert "ImportError" in result.output
+
+
+def test_workspace_deploy_with_no_contract_projects_fails(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    """A workspace deploy matching zero contract projects must not exit 0
+    silently — nothing was deployed."""
+    (tmp_path / ALGOKIT_CONFIG).write_text(
+        '[project]\ntype = "workspace"\nname = "empty-workspace"\n', encoding="utf-8"
+    )
+    (tmp_path / ".env").touch()
+    mocker.patch("algokit.cli.project.deploy.get_project_configs", return_value=[])
+
+    result = invoke(["project", "deploy"], cwd=tmp_path)
+
+    assert result.exit_code != 0
+    assert "No contract projects found to deploy" in result.output
+
+
 def test_algokit_env_name_missing(tmp_path_factory: TempPathFactory, which_mock: WhichMock) -> None:
     config_with_override = """
 [project.deploy.customnet]
