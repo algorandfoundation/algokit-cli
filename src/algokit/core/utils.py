@@ -59,7 +59,6 @@ def is_network_available(host: str = "8.8.8.8", port: int = 53, timeout: float =
     """
 
     try:
-        socket.setdefaulttimeout(timeout)
         with socket.create_connection((host, port), timeout=timeout):
             return True
     except OSError:
