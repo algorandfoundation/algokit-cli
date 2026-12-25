@@ -180,6 +180,60 @@ def test_command_bad_exit_code(proc_mock: ProcMock, tmp_path: Path, which_mock: 
     verify(result.output)
 
 
+def test_command_silent_success_is_an_error(
+    proc_mock: ProcMock, tmp_path: Path, which_mock: WhichMock
+) -> None:
+    # Regression test for #710: a deploy command that exits 0 with no output
+    # (e.g. an import error in deploy_config.py swallowed by the template)
+    # must not be reported as a successful deployment.
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    proc_mock.set_output([cmd_resolved], [])
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+    assert result.exit_code != 0
+    assert "produced no output" in result.output
+    assert "deploy_config.py" in result.output
+
+
+def test_command_whitespace_only_success_is_an_error(
+    proc_mock: ProcMock, tmp_path: Path, which_mock: WhichMock
+) -> None:
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    proc_mock.set_output([cmd_resolved], ["   "])
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+    assert result.exit_code != 0
+    assert "produced no output" in result.output
+
+
+def test_command_silent_success_allowed_with_env_opt_out(
+    proc_mock: ProcMock,
+    tmp_path: Path,
+    which_mock: WhichMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    proc_mock.set_output([cmd_resolved], [])
+    monkeypatch.setenv("ALGOKIT_DEPLOY_ALLOW_SILENT_OUTPUT", "1")
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+    assert result.exit_code == 0
+
+
+def test_command_bad_exit_code_includes_output_tail(
+    proc_mock: ProcMock, tmp_path: Path, which_mock: WhichMock
+) -> None:
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    proc_mock.should_bad_exit_on(
+        [cmd_resolved], output=["Traceback: ImportError: No module named missing_dep"]
+    )
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+    assert result.exit_code != 0
+    assert "Deploy command output (last lines):" in result.output
+    assert "ImportError: No module named missing_dep" in result.output
+
+
 def test_algokit_env_name_missing(tmp_path_factory: TempPathFactory, which_mock: WhichMock) -> None:
     config_with_override = """
 [project.deploy.customnet]
