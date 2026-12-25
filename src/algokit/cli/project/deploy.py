@@ -132,7 +132,31 @@ def _execute_deploy_command(  # noqa: PLR0913
         ) from ex
     else:
         if result.exit_code != 0:
-            raise click.ClickException(f"Deployment command exited with error code = {result.exit_code}")
+            tail = "\n".join(result.output.strip().splitlines()[-20:])
+            detail = (
+                f"\nDeploy command output (last lines):\n{tail}"
+                if tail
+                else "\nDeploy command produced no output before failing."
+            )
+            raise click.ClickException(
+                f"Deployment command exited with error code = {result.exit_code}{detail}"
+            )
+        if not result.output.strip() and os.environ.get(
+            "ALGOKIT_DEPLOY_ALLOW_SILENT_OUTPUT", ""
+        ).lower() not in {"1", "true", "yes"}:
+            # A deploy command that exits 0 without printing anything cannot be
+            # distinguished from a silently skipped deployment. This is exactly
+            # what happens when an import error inside deploy_config.py is
+            # swallowed by the project template: deploy is None, the deploy
+            # step is skipped, and the process exits 0 with no output (#710).
+            raise click.ClickException(
+                "Deployment command exited successfully but produced no output, "
+                "so no deployment can be confirmed. This usually means the deploy "
+                "step was silently skipped, for example because an import error "
+                "in deploy_config.py was swallowed. Check deploy_config.py for "
+                "import errors, or set ALGOKIT_DEPLOY_ALLOW_SILENT_OUTPUT=1 if "
+                "this deploy command is intentionally silent."
+            )
 
 
 class _CommandParamType(click.types.StringParamType):
