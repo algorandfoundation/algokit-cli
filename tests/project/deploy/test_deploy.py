@@ -180,6 +180,25 @@ def test_command_bad_exit_code(proc_mock: ProcMock, tmp_path: Path, which_mock: 
     verify(result.output)
 
 
+def test_command_bad_exit_code_surfaces_deploy_config_import_error(
+    proc_mock: ProcMock, tmp_path: Path, which_mock: WhichMock
+) -> None:
+    cmd = "gm"
+    cmd_resolved = which_mock.add(cmd)
+    proc_mock.should_bad_exit_on(
+        [cmd_resolved],
+        output=[
+            "Traceback (most recent call last):",
+            '  File "smart_contracts/deploy_config.py", line 3, in <module>',
+            "ImportError: cannot import name 'deploy' from 'smart_contracts.missing_module'",
+        ],
+    )
+    result = invoke(["project", "deploy", "--command", cmd], cwd=tmp_path)
+    assert result.exit_code != 0
+    assert "deploy_config.py" in result.output
+    assert "ImportError" in result.output
+
+
 def test_algokit_env_name_missing(tmp_path_factory: TempPathFactory, which_mock: WhichMock) -> None:
     config_with_override = """
 [project.deploy.customnet]
