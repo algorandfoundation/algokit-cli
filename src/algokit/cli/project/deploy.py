@@ -135,7 +135,11 @@ def _execute_deploy_command(  # noqa: PLR0913
             # Surface the captured output (e.g. a deploy_config.py ImportError
             # traceback) so the failure isn't silent; tail-only to bound size.
             tail = "\n".join(result.output.strip().splitlines()[-20:])
-            detail = f"\nDeploy command output (last lines):\n{tail}" if tail else "\nDeploy command produced no output before failing."
+            detail = (
+                f"\nDeploy command output (last lines):\n{tail}"
+                if tail
+                else "\nDeploy command produced no output before failing."
+            )
             raise click.ClickException(
                 f"Deployment command exited with error code = {result.exit_code}\n"
                 f"Command: {' '.join(resolved_command)}{detail}"
